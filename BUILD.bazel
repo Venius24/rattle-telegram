@@ -23,6 +23,8 @@ rattle_test(
 
 rattle_library(
     name = "telegram",
+    # Other modules may depend on it.
+    visibility = ["//visibility:public"],
     # CALL_TIMEOUT is a constant that calls into the library.
     const_eval = True,
     deps = ["@rattle//library/std"],

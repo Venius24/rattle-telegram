@@ -1,4 +1,4 @@
-module(name = "rattle_telegram")
+module(name = "rattle_telegram", version = "0.2.0")
 
 bazel_dep(name = "rattle")
 

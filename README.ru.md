@@ -34,6 +34,44 @@ fn main() -> Result<(), Error> {
 Этот код лежит в [examples/minimal.rs](examples/minimal.rs). Бот побольше (клавиатура, голосование,
 отправка файла) в [src/main.rs](src/main.rs).
 
+## Подключение в свой проект
+
+Через cargo:
+
+```toml
+# Cargo.toml
+[dependencies]
+telegram = { git = "https://github.com/Venius24/rattle-telegram", tag = "v0.2.0" }
+```
+
+Через Rattle, если клон `rattle` с собранным компилятором лежит рядом с проектом:
+
+```python
+# MODULE.bazel
+bazel_dep(name = "rattle")
+bazel_dep(name = "rattle_telegram")
+
+local_path_override(module_name = "rattle", path = "../rattle/rattle")
+git_override(
+    module_name = "rattle_telegram",
+    remote = "https://github.com/Venius24/rattle-telegram.git",
+    tag = "v0.2.0",
+)
+```
+
+```python
+# BUILD.bazel
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "bot",
+    deps = [
+        "@rattle//library/std",
+        "@rattle_telegram//:telegram",
+    ],
+)
+```
+
 ## API
 
 **Обработчики.** `Dispatcher` отдаёт обновление первому подходящему обработчику в порядке
