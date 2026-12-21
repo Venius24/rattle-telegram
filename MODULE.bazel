@@ -1,0 +1,9 @@
+module(name = "rattle_telegram")
+
+bazel_dep(name = "rattle")
+
+# A clone of github.com/anthropics/rattle next to this folder.
+local_path_override(
+    module_name = "rattle",
+    path = "../rattle/rattle",
+)

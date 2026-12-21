@@ -1,0 +1,37 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "module_tests",
+    srcs = ["tests/module.rs"],
+    root = "tests/module.rs",
+    # The module's CALL_TIMEOUT is compiled in here too.
+    const_eval = True,
+    proves_on_build = False,
+    deps = [
+        ":telegram",
+        "@rattle//library/std",
+    ],
+)
+
+# The tests run, but nothing about them is proved.
+rattle_test(
+    name = "test",
+    const_eval = True,
+    crate = ":module_tests",
+    proved = False,
+)
+
+rattle_library(
+    name = "telegram",
+    # CALL_TIMEOUT is a constant that calls into the library.
+    const_eval = True,
+    deps = ["@rattle//library/std"],
+)
+
+rattle_binary(
+    name = "bot",
+    deps = [
+        ":telegram",
+        "@rattle//library/std",
+    ],
+)
