@@ -22,6 +22,68 @@ impl Json {
         if reader.at == text.len() { Some(value) } else { None }
     }
 
+    pub fn str(text: &str) -> Json {
+        Json::String(text.to_string())
+    }
+
+    pub fn int(value: i64) -> Json {
+        Json::Number(value.to_string())
+    }
+
+    pub fn object(fields: Vec<(&str, Json)>) -> Json {
+        let mut owned = Vec::new();
+        for (key, value) in fields {
+            owned.push((key.to_string(), value));
+        }
+        Json::Object(owned)
+    }
+
+    /// Adds a field to an object. Does nothing to any other value.
+    pub fn set(&mut self, key: &str, value: Json) {
+        if let Json::Object(fields) = self {
+            fields.push((key.to_string(), value));
+        }
+    }
+
+    /// The value as JSON text. A `Number` is written as it is.
+    pub fn dump(&self) -> String {
+        let mut out = String::new();
+        self.write(&mut out);
+        out
+    }
+
+    fn write(&self, out: &mut String) {
+        match self {
+            Json::Null => out.push_str("null"),
+            Json::Bool(true) => out.push_str("true"),
+            Json::Bool(false) => out.push_str("false"),
+            Json::Number(digits) => out.push_str(digits),
+            Json::String(text) => out.push_str(&quote(text)),
+            Json::Array(items) => {
+                out.push('[');
+                for (at, item) in items.iter().enumerate() {
+                    if at > 0 {
+                        out.push(',');
+                    }
+                    item.write(out);
+                }
+                out.push(']');
+            }
+            Json::Object(fields) => {
+                out.push('{');
+                for (at, field) in fields.iter().enumerate() {
+                    if at > 0 {
+                        out.push(',');
+                    }
+                    out.push_str(&quote(&field.0));
+                    out.push(':');
+                    field.1.write(out);
+                }
+                out.push('}');
+            }
+        }
+    }
+
     pub fn get(&self, key: &str) -> Option<&Json> {
         match self {
             Json::Object(fields) => fields.iter().find(|field| field.0.as_str() == key).map(|field| &field.1),

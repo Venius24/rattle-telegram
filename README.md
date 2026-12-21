@@ -1,6 +1,6 @@
 # rattle-telegram
 
-A small Telegram Bot API client and echo bot written in [Rattle](https://github.com/anthropics/rattle),
+A Telegram Bot API library in the spirit of aiogram, written in [Rattle](https://github.com/anthropics/rattle),
 with no third-party dependencies.
 
 [Русская версия](README.ru.md)
@@ -9,25 +9,65 @@ The code is in `.rs` files, Rattle's
 [Rust dialect](https://github.com/anthropics/rattle/blob/main/rattle/tests/dialect/README.md),
 so cargo builds it too.
 
+## Example
+
+```rust
+use telegram::{Bot, Dispatcher, Error, InlineKeyboard, Markup, SendOptions};
+
+fn main() -> Result<(), Error> {
+    // 127.0.0.1:8081 is where the TLS tunnel listens.
+    let bot = Bot::new("127.0.0.1:8081".parse().unwrap(), "123456:your-token")?;
+    let mut dp = Dispatcher::new();
+
+    dp.command("start", |bot, message| {
+        let keyboard = InlineKeyboard::new().button("Like", "like").url("Source", "https://github.com/Venius24/rattle-telegram");
+        bot.send_with(message.chat.id, "Hi!", &SendOptions::new().markup(Markup::Inline(keyboard)))?;
+        Ok(())
+    });
+    dp.callback("like", |bot, query| bot.answer_callback(&query.id, Some("Thanks!")));
+    dp.text(|bot, message| {
+        bot.reply(message, message.text.as_ref().map_or("", |text| text.as_str()))?;
+        Ok(())
+    });
+
+    dp.run(&bot)
+}
+```
+
+The same code is in [examples/minimal.rs](examples/minimal.rs). A fuller bot, with a reply keyboard,
+voting buttons and file upload, is in [src/main.rs](src/main.rs).
+
+## API
+
+**Handlers.** A `Dispatcher` gives each update to the first handler that matches it, in the order of
+registration: `command`, `text_is`, `text`, `photo`, `document`, `any`, `message` (your own filter)
+and `callback` (by the prefix of the button's data). Handlers are `FnMut` closures, so they can keep state.
+
+**Methods of `Bot`.** `send_message`, `send_with` (reply, keyboard, parse mode, silent), `reply`,
+`edit_message_text`, `delete_message`, `answer_callback`, `send_photo`, `send_document`, `get_file`,
+`download`, `send_chat_action`, `set_my_commands`, `get_me`, `get_updates`. For any other method of
+the [Bot API](https://core.telegram.org/bots/api) use `call("name", &params)`.
+
+**Limits.**
+- Updates are handled one at a time, so a slow handler delays the others. There is no async.
+- Long polling only, no webhooks.
+- Only messages, edited messages and button presses are read. Edited messages have no handlers yet.
+- There is no built-in dialog state (FSM).
+
 ## Status (2026-12-21)
 
 | What | Checked |
 |---|---|
-| `cargo test` (10 tests) | yes, Windows |
+| `cargo test` (16 tests) | yes, Windows |
 | `bazel build //...` with the Rattle compiler, including its proof checks | yes, Linux (WSL) |
-| The same 10 tests on Rattle-built code | yes |
-| The Rattle-built echo bot answering in real Telegram through stunnel | yes, by hand |
+| The same 16 tests on Rattle-built code | yes |
+| The Rattle-built example bot against a fake Bot API: keyboards, buttons, upload, photo | yes |
+| Version 0.1 (the echo bot) in real Telegram through stunnel | yes, by hand |
+| The 0.2 example bot in real Telegram through stunnel | yes, by hand |
 
-**What is not proved.** There are no functional contracts yet, so nothing is proved about what the module does.
+**What is not proved.** There are no functional contracts yet, so nothing is proved about what the library does.
 Rattle's proof here covers safety only (no undefined behavior). It does not rule out panics or
-non-termination. The tests are run, not proved.
-
-## API
-
-- `Bot::new(server, token)`, `get_me`, `get_updates`, `send_message`
-- `next_offset` for long polling
-
-Only text messages are read. A reply that fails to send is not retried.
+non-termination, and a panic in a handler stops the bot. The tests are run, not proved.
 
 ## TLS
 
@@ -51,7 +91,7 @@ bash run.sh
 ```
 
 `run.sh` needs `stunnel4`. It starts the tunnel, asks for the bot token without showing it,
-runs the bot and stops the tunnel afterwards. Use a separate bot: the echo takes every incoming message.
+runs the example bot and stops the tunnel afterwards. Use a separate bot: it takes every incoming message.
 
 Without Rattle:
 

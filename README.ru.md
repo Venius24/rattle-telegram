@@ -2,31 +2,69 @@
 
 [English](README.md)
 
-Клиент (`getMe`, `getUpdates`, `sendMessage`) и эхо-бот, без сторонних зависимостей.
+Библиотека для Telegram Bot API в духе aiogram, без сторонних зависимостей.
 Код лежит в `.rs`-файлах, то есть в [Rust-диалекте Rattle](https://github.com/anthropics/rattle/blob/main/rattle/tests/dialect/README.md),
 поэтому собирается и обычным cargo.
+
+## Пример
+
+```rust
+use telegram::{Bot, Dispatcher, Error, InlineKeyboard, Markup, SendOptions};
+
+fn main() -> Result<(), Error> {
+    // 127.0.0.1:8081 is where the TLS tunnel listens.
+    let bot = Bot::new("127.0.0.1:8081".parse().unwrap(), "123456:your-token")?;
+    let mut dp = Dispatcher::new();
+
+    dp.command("start", |bot, message| {
+        let keyboard = InlineKeyboard::new().button("Like", "like").url("Source", "https://github.com/Venius24/rattle-telegram");
+        bot.send_with(message.chat.id, "Hi!", &SendOptions::new().markup(Markup::Inline(keyboard)))?;
+        Ok(())
+    });
+    dp.callback("like", |bot, query| bot.answer_callback(&query.id, Some("Thanks!")));
+    dp.text(|bot, message| {
+        bot.reply(message, message.text.as_ref().map_or("", |text| text.as_str()))?;
+        Ok(())
+    });
+
+    dp.run(&bot)
+}
+```
+
+Этот код лежит в [examples/minimal.rs](examples/minimal.rs). Бот побольше (клавиатура, голосование,
+отправка файла) в [src/main.rs](src/main.rs).
+
+## API
+
+**Обработчики.** `Dispatcher` отдаёт обновление первому подходящему обработчику в порядке
+регистрации: `command`, `text_is`, `text`, `photo`, `document`, `any`, `message` (свой фильтр) и
+`callback` (по началу данных кнопки). Это замыкания `FnMut`, так что они могут хранить состояние.
+
+**Методы `Bot`.** `send_message`, `send_with` (ответ, клавиатура, разметка, без звука), `reply`,
+`edit_message_text`, `delete_message`, `answer_callback`, `send_photo`, `send_document`, `get_file`,
+`download`, `send_chat_action`, `set_my_commands`, `get_me`, `get_updates`. Любой другой метод
+[Bot API](https://core.telegram.org/bots/api): `call("имя", &параметры)`.
+
+**Ограничения.**
+- Обновления обрабатываются по одному, медленный обработчик задерживает остальные. Async нет.
+- Только long polling, без вебхуков.
+- Читаются только сообщения, их правки и нажатия кнопок. Для правок обработчиков пока нет.
+- Встроенного состояния диалога (FSM) нет.
 
 ## Состояние (2026-12-21)
 
 | Что | Проверено |
 |---|---|
-| `cargo test` (10 тестов) и прогон бота против поддельного Bot API | да, Windows |
+| `cargo test` (16 тестов) | да, Windows |
 | `bazel build //...`: сборка и проверки доказательств компилятором Rattle | да, WSL |
-| Те же 10 тестов и прогон бота на коде, собранном Rattle | да, WSL |
-| Бот из сборки Rattle через stunnel до api.telegram.org с поддельным токеном (ответ 401) | да, WSL |
-| stunnel отклоняет сертификат с чужим именем | да, WSL |
-| Приём и отправка сообщений в настоящем Telegram (эхо-бот из сборки Rattle) | да, WSL, вручную |
+| Те же 16 тестов на коде, собранном Rattle | да |
+| Пример бота из сборки Rattle против поддельного Bot API: клавиатуры, кнопки, файл, фото | да |
+| Версия 0.1 (эхо-бот) в настоящем Telegram через stunnel | да, вручную |
+| Пример бота 0.2 в настоящем Telegram через stunnel | да, вручную |
 
-Функциональных контрактов пока нет, поэтому о поведении модуля ничего не доказано.
+Функциональных контрактов пока нет, поэтому о поведении библиотеки ничего не доказано.
 От Rattle здесь есть только доказательство безопасности (без неопределённого поведения),
-паника и зацикливание им не исключаются. Тесты выполняются, но не доказываются.
-
-## Устройство
-
-- `src/lib.rs`: `Bot`, `Update`, `next_offset`, разбор ответа API.
-- `src/http.rs`: один HTTP/1.0 запрос на соединение, ответ не больше 8 МиБ.
-- `src/json.rs`: чтение JSON (вложенность не больше 64) и экранирование строк.
-- `src/main.rs`: эхо-бот.
+паника и зацикливание им не исключаются, а паника в обработчике останавливает бота.
 
 ## TLS
 
@@ -63,7 +101,7 @@ bazel test //:test
 bash run.sh
 ```
 
-Берите отдельного бота: эхо забирает все входящие сообщения и отвечает на них.
+Берите отдельного бота: он забирает все входящие сообщения.
 
 Адрес сервера задаёт `TELEGRAM_API_ADDR`, по умолчанию `127.0.0.1:8081`.
-Ответ, который не удалось отправить, повторно не шлётся.
+Обновление, на котором обработчик вернул ошибку, повторно не обрабатывается.

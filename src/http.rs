@@ -6,48 +6,58 @@ use std::time::Duration;
 
 use crate::Error;
 
-/// A larger answer is refused, so that a broken server can't exhaust the heap.
-const MAX_RESPONSE: usize = 8 * 1024 * 1024;
-
 pub struct Response {
     pub status: u16,
-    pub body: String,
+    pub body: Vec<u8>,
 }
 
-pub fn post_json(
-    server: SocketAddr,
-    host: &str,
-    path: &str,
-    body: &str,
-    timeout: Duration,
-) -> Result<Response, Error> {
+pub struct Request<'a> {
+    pub method: &'a str,
+    pub host: &'a str,
+    pub path: &'a str,
+    pub content_type: &'a str,
+    pub body: &'a [u8],
+}
+
+/// Sends `request` and reads the answer. One over `limit` bytes is refused, so that a broken server
+/// can't exhaust the heap.
+pub fn send(server: SocketAddr, request: &Request<'_>, timeout: Duration, limit: usize) -> Result<Response, Error> {
     let mut stream = TcpStream::connect_timeout(&server, timeout).map_err(network)?;
     stream.set_read_timeout(Some(timeout)).map_err(network)?;
     stream.set_write_timeout(Some(timeout)).map_err(network)?;
 
     // HTTP/1.0 keeps the server from answering in chunks.
-    let request = format!(
-        "POST {} HTTP/1.0\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        path,
-        host,
-        body.len(),
-        body
+    let head = format!(
+        "{} {} HTTP/1.0\r\nHost: {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        request.method,
+        request.path,
+        request.host,
+        request.content_type,
+        request.body.len()
     );
-    stream.write_all(request.as_bytes()).map_err(network)?;
+    stream.write_all(head.as_bytes()).map_err(network)?;
+    stream.write_all(request.body).map_err(network)?;
 
     let mut received = Vec::new();
     let mut chunk = [0u8; 4096];
+    // Found once, so that a large answer isn't searched again after each chunk.
+    let mut expected: Option<usize> = None;
     loop {
         let count = stream.read(&mut chunk).map_err(network)?;
         if count == 0 {
             break;
         }
         received.extend_from_slice(&chunk[..count]);
-        if received.len() > MAX_RESPONSE {
+        if received.len() > limit {
             return Err(Error::BadResponse("too large"));
         }
-        if is_complete(&received) {
-            break;
+        if expected.is_none() {
+            expected = expected_length(&received);
+        }
+        if let Some(length) = expected {
+            if received.len() >= length {
+                break;
+            }
         }
     }
 
@@ -74,15 +84,11 @@ fn content_length(head: &str) -> Option<usize> {
     })
 }
 
-/// Whether the whole body that `Content-Length` promises has arrived.
-fn is_complete(bytes: &[u8]) -> bool {
-    let Some(start) = body_start(bytes) else {
-        return false;
-    };
-    match std::str::from_utf8(&bytes[..start]).ok().and_then(content_length) {
-        Some(length) => bytes.len() - start >= length,
-        None => false,
-    }
+/// How long the whole answer is, once its headers have arrived and promise a length.
+fn expected_length(bytes: &[u8]) -> Option<usize> {
+    let start = body_start(bytes)?;
+    let head = std::str::from_utf8(&bytes[..start]).ok()?;
+    Some(start.saturating_add(content_length(head)?))
 }
 
 pub fn parse_response(bytes: &[u8]) -> Result<Response, Error> {
@@ -102,6 +108,5 @@ pub fn parse_response(bytes: &[u8]) -> Result<Response, Error> {
         body = &body[..length];
     }
 
-    let body = std::str::from_utf8(body).map_err(|_| Error::BadResponse("body is not UTF-8"))?;
-    Ok(Response { status, body: body.to_string() })
+    Ok(Response { status, body: body.to_vec() })
 }

@@ -35,3 +35,14 @@ rattle_binary(
         "@rattle//library/std",
     ],
 )
+
+# The sample of the README.
+rattle_binary(
+    name = "minimal",
+    srcs = ["examples/minimal.rs"],
+    root = "examples/minimal.rs",
+    deps = [
+        ":telegram",
+        "@rattle//library/std",
+    ],
+)
